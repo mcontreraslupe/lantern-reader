@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lantern · Hands-free reader</title>
+<style>
+*{box-sizing:border-box}body{background:#101d25;color:#faf1dd;font:17px/1.45 system-ui;margin:0 auto;padding:16px;max-width:980px}header,nav,section{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}h1{font:32px Georgia;margin:0}button,a,input{font:inherit;color:inherit}button,a{cursor:pointer;padding:9px 16px;border:1px solid #759097;border-radius:10px;background:#213642}button:disabled{opacity:.52;cursor:default}button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #fff}#start,#next{background:#ffc575;color:#13232c;font-weight:700}#stop{background:#962f30}input{background:#17242a;padding:8px;max-width:100%}input[type=checkbox]{width:20px;height:20px;vertical-align:middle}canvas,video{width:100%;display:block;border-radius:14px;margin:12px 0}small{color:#b0d5d3}p{margin:7px 0}details{margin:14px 0}summary{cursor:pointer;color:#ffd38f}label{display:block;margin:9px 0}[hidden]{display:none!important}.sr{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}#notice{color:#ffd38f}
+</style>
+<header><h1>Lantern</h1><small>Hands-free reading · A short story in six pages</small></header>
+<canvas width="1280" height="640" aria-hidden="true"></canvas><p class="sr" id="page" aria-live="polite"></p>
+<nav><button id="prev">← Back</button><button id="next">Next →</button><button id="simulate">Try a simulated pair</button><button id="reset">Restart</button><button id="stop" hidden>Stop camera · Esc</button></nav>
+<p id="notice" role="status">Read with arrow keys or buttons. Camera is off.</p>
+<details open id="settings"><summary>Hands-free setup · SmartSpectra</summary>
+<p>Blink twice within 0.9 seconds to turn a page. A single blink expires. Wait 1.5 seconds before the next pair. Use Back to undo a turn.</p>
+<div id="credentials"><input type="password" autocomplete="off" placeholder="Free SmartSpectra API key" aria-label="SmartSpectra API key"><button id="save">Use key in memory</button></div>
+<label><input type="checkbox" id="slow"> Extend the interval to 1.35 seconds</label>
+<label><input type="checkbox" id="record"> Record the reader canvas and blink cues locally. No face, microphone or desktop. Review before sharing.</label>
+<label><input type="checkbox" id="consent"> I am alone in view and consent to camera processing for blink detection for up to 45 seconds. The SDK connects to Presage for service processing and may transmit derived signals. Optional telemetry is off. Lantern keeps no camera video or signal history.</label>
+<section><button disabled id="start">Start camera</button><small>Stop with Esc or leave this tab. Use a free key with available credits only.</small></section>
+</details>
+<section hidden id="review"><video controls></video><a download="lantern.webm" id="download">Save demo</a><button id="erase">Discard recording</button></section>
+<script nonce="NONCE">
+const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),video=document.querySelector('video');
+const pages=[
+['The last ferry','By dusk, the island had lost its road.','The tide had taken it back.'],
+['A light offshore','Mara lifted her lantern. Far out on','the water, a single light answered.'],
+['A second look','She shielded the flame twice.','Two quick flashes came back.'],
+['The crossing','A little ferry slid into the cove.','Its deck was empty except for a dog.'],
+['The passenger','He stepped ashore with a letter','tucked beneath his collar.'],
+['Home','“The bridge is finished,” it read.','“But he still likes the boat.”']];
+let n=0,mode='MANUAL',cue='Camera off',live=false,key=false,rec,parts=[],url,pending,stream,trial=false,turns=0;
+function draw(){
+ const [title,a,b]=pages[n];
+ ctx.fillStyle='#fff4dd';ctx.fillRect(0,0,1280,640);
+ ctx.fillStyle='#193b43';ctx.fillRect(0,0,1280,88);
+ function text(t,x,y,font,c='#142d34'){ctx.fillStyle=c;ctx.font=font;ctx.fillText(t,x,y)}
+ text('LANTERN   /   '+mode,44,55,'bold 25px system-ui','#ffcf88');
+ text('SmartSpectra   ·   '+cue,530,55,'24px system-ui','#fff4dd');
+ ctx.save();ctx.beginPath();ctx.rect(940,88,340,450);ctx.clip();
+ ctx.fillStyle='#a5d4ce';ctx.fillRect(940,88,340,450);
+ ctx.beginPath();ctx.arc(1010+n*32,182+n*24,51,0,7);ctx.fillStyle='#ffb459';ctx.fill();
+ for(let j=0;j<4;j++){ctx.fillStyle=['#689e9d','#417c81','#24606d','#143c4a'][j];ctx.beginPath();ctx.moveTo(940,540);for(let i=0;i<=340;i++)ctx.lineTo(940+i,320+j*55+18*Math.sin(i/65+j*2+n));ctx.lineTo(1280,540);ctx.fill()}
+ ctx.translate(989+39*n,337+15*Math.sin(n));ctx.fillStyle='#122e36';ctx.beginPath();ctx.moveTo(-38,0);ctx.lineTo(39,0);ctx.lineTo(23,15);ctx.lineTo(-22,15);ctx.fill();ctx.fillRect(-4,-63,4,64);ctx.beginPath();ctx.moveTo(4,-60);ctx.lineTo(32,-6);ctx.lineTo(4,-6);ctx.fillStyle='#fff4dd';ctx.fill();ctx.restore();
+ text('THE ISLAND LETTER     /     0'+(n+1)+' OF 06',50,166,'bold 22px system-ui','#406869');
+ text(title,48,264,'bold 66px Georgia');text(a,50,372,'48px Georgia');text(b,50,440,'48px Georgia');
+ ctx.fillStyle='#16333b';ctx.fillRect(0,538,1280,102);
+ for(let i=0;i<6;i++){ctx.fillStyle=i<=n?'#ffbf66':'#54767b';ctx.fillRect(48+i*60,584,50,10)}
+ text(n===5?'End of story':live?'Blink twice to turn   ·   '+turns+' gesture turns':trial?'Simulation only   ·   no camera':'Use arrows or try a simulated pair',480,600,'30px system-ui','#fff4dd');
+ $('prev').disabled=n===0;$('next').disabled=n===5;
+ const content=pages[n].join('. ');if($('page').textContent!==content)$('page').textContent=content;
+}
+function action(type){
+ clearTimeout(pending);
+ if(type==='turn'){if(n<5){n++;turns++}cue='Double blink · turned'}
+ else cue='One blink · waiting';
+ draw();pending=setTimeout(()=>{cue=live?'Listening':'Camera off';trial=false;if(!live)mode='MANUAL';draw()},type==='turn'?1500:$('slow').checked?1350:900)
+}
+$('simulate').onclick=()=>{if(trial||live)return;mode='SIMULATED';trial=true;action('blink');setTimeout(()=>{if(trial)action('turn')},470)};
+$('prev').onclick=()=>{n=Math.max(0,n-1);draw()};$('next').onclick=()=>{n=Math.min(5,n+1);draw()};$('reset').onclick=()=>{n=turns=0;draw()};
+const post=(path,body='')=>fetch('/'+path,{method:'POST',headers:{'x-lantern':'NONCE','x-consent':$('consent').checked?'yes':'no'},body,keepalive:path==='stop'});
+function ready(){ $('credentials').hidden=key;$('start').disabled=!key||!$('consent').checked||live||!!rec||!!url }
+$('consent').onchange=ready;
+$('save').onclick=async()=>{const el=document.querySelector('input[type=password]');key=(await post('key',el.value.trim())).ok;el.value='';$('notice').textContent=key?'Key set. Camera off.':'Check key format.';ready()};
+function discard(){URL.revokeObjectURL(url);url=null;parts=[];video.removeAttribute('src');video.load();$('download').removeAttribute('href');$('review').hidden=true;ready()}
+$('erase').onclick=discard;
+function record(){
+ stream=canvas.captureStream(15);rec=new MediaRecorder(stream,{mimeType:'video/webm'});parts=[];
+ rec.ondataavailable=e=>parts.push(e.data);
+ rec.onstop=()=>{stream.getTracks().forEach(t=>t.stop());url=URL.createObjectURL(new Blob(parts,{type:'video/webm'}));video.src=$('download').href=url;$('review').hidden=false;rec=null;ready()};
+ rec.start()
+}
+function stop(){if(live){$('notice').textContent='Stopping…';post('stop').catch(()=>{})}}
+$('stop').onclick=stop;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});window.addEventListener('pagehide',stop);
+document.onkeydown=e=>{if(e.key==='Escape')stop();if(e.target.tagName==='INPUT')return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()};
+$('start').onclick=async()=>{
+ if(live||!key||!$('consent').checked||document.hidden)return;
+ live=true;trial=false;clearTimeout(pending);$('stop').hidden=false;$('settings').hidden=$('simulate').hidden=true;
+ n=turns=0;cue='Starting';mode='LIVE SDK';draw();$('notice').textContent='Camera session · Esc to stop';
+ try{
+ if($('record').checked)record();
+ const r=await post($('slow').checked?'slow':'live');if(!r.ok)throw Error();
+ const reader=r.body.pipeThrough(new TextDecoderStream()).getReader();let buffer='';
+ while(true){let {value,done}=await reader.read();if(done)break;buffer+=value;let items=buffer.split('\n\n');buffer=items.pop();
+ for(let line of items){let event=JSON.parse(line.slice(6));if(event.action)action(event.action);else{clearTimeout(pending);cue=event.status;$('notice').textContent=cue;draw()}}}
+ }catch{ $('notice').textContent='Session unavailable. Check the free key and camera.';stop() }
+ finally{live=false;clearTimeout(pending);if(rec?.state==='recording')rec.stop();$('consent').checked=false;$('settings').hidden=$('simulate').hidden=false;$('stop').hidden=true;mode='MANUAL';cue='Camera off';draw();ready()}
+};
+draw();post('status').then(r=>r.text()).then(v=>{key=v==='ready';ready()});
+</script></html>
