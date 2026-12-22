@@ -26,3 +26,12 @@ The app holds short-lived detector state in process memory. Stop releases the se
 ## Troubleshooting
 
 If no cues appear, stop and check free credits, the camera permission for desktop apps, framing, whether another app is using the camera and SDK compatibility. A simulated pair is a UI check only. Live behavior requires an actual human signal. A session error or manual turn cannot establish live detection.
+
+## Recorded camera test
+
+Watch the status in the top right. A real blink opened the gesture window at 17.579 s. At 17.681 s SmartSpectra flagged multiple faces and Lantern stopped before a second blink. The two stills at the end repeat those frames for clarity. This take shows the single-blink cue and the privacy stop. It contains zero live page turns.
+
+
+
+https://github.com/user-attachments/assets/f351464d-be09-4e3b-8ad2-c5d973fea4e2
+
